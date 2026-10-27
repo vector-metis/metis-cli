@@ -20,10 +20,15 @@ metis preflight <工作目录或文件.mpk> [--json]
 metis simulate install <工作目录或文件.mpk> [选项]
 metis simulate upgrade <工作目录或文件.mpk> [选项]
 metis inspect <工作目录或文件.mpk>
+metis check-mcp <Streamable HTTP URL>
+metis check-skill <Skill 目录或 .zip>
+metis preview-openapi <OpenAPI YAML 或 JSON> [--json]
 ```
 
 `preflight` 在上传完整包前复用 MPK 门禁，`--json` 适合 CI。`simulate` 展示架构、节点、模型和共享存储的自动选择；可用
 `--node-id`、`--model slot=model`、`--setting key=value` 和 `--shared-bucket` 做高级覆盖。secret 默认值只显示为已设置或脱敏值。
+
+`check-mcp` 只执行 `server/discover` 和 `tools/list`，不会调用工具；`check-skill` 校验独立 Skill 的结构、frontmatter、大小和文件摘要；`preview-openapi` 只在本地解析 OpenAPI 3.0/3.1，不访问上游地址或保存凭据。
 
 ## Manifest 挂载与 Overlay
 

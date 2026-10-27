@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.13
+
+- 增加 `check-mcp`，校验 MCP 2026-07-28 Streamable HTTP、发现结果和工具 Schema。
+- 增加 `check-skill`，校验独立 Skill 的目录、frontmatter、大小和文件摘要。
+- 增加 `preview-openapi`，离线预览 OpenAPI 3.0/3.1 转虚拟 MCP 的工具和风险。
+- 同步公开契约 `metis-sdk-contracts v0.1.9`，统一 `manifest.provides`、Skill 门禁和 OpenAPI 解析。
+
 ## 0.1.12
 
 - 增加 `preflight`，在上传前执行 manifest 和 MPK 预检。

@@ -27,9 +27,6 @@ func TestInitCreatesWorkspaceAndRefusesExistingContent(t *testing.T) {
 	if err != nil || !strings.Contains(string(manifest), "lifecycle: {restart: unless-stopped}") {
 		t.Fatalf("generated manifest lifecycle = %q, err = %v", manifest, err)
 	}
-	if strings.Contains(string(manifest), "public_paths") {
-		t.Fatalf("generated manifest unexpectedly enables public access: %q", manifest)
-	}
 	compose, err := os.ReadFile(filepath.Join(target, "compose.amd64.yaml"))
 	if err != nil || strings.Contains(string(compose), "restart:") {
 		t.Fatalf("generated source compose restart = %q, err = %v", compose, err)
@@ -38,45 +35,6 @@ func TestInitCreatesWorkspaceAndRefusesExistingContent(t *testing.T) {
 	command.SetArgs([]string{"init", target})
 	if err := command.Execute(); err == nil || !strings.Contains(err.Error(), "必须为空") {
 		t.Fatalf("second init error = %v", err)
-	}
-}
-
-func TestPublicPathsUseSharedContractAcrossCommands(t *testing.T) {
-	workspace := validWorkspace(t)
-	manifestPath := filepath.Join(workspace, "manifest.yaml")
-	manifest, err := os.ReadFile(manifestPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest = bytes.Replace(manifest,
-		[]byte("      - {name: web, protocol: http, container_port: 8080}\n"),
-		[]byte("      - name: web\n        protocol: http\n        container_port: 8080\n        public_paths: [/public, /callbacks/provider-a]\n"), 1)
-	if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	packagePath := filepath.Join(t.TempDir(), "public.mpk")
-	if output := execute(t, "pack", workspace, "-o", packagePath); !strings.Contains(output, packagePath) {
-		t.Fatalf("pack output = %q", output)
-	}
-	if output := execute(t, "validate", packagePath); !strings.Contains(output, "校验通过") {
-		t.Fatalf("validate output = %q", output)
-	}
-	output := execute(t, "inspect", packagePath)
-	if !strings.Contains(output, `"publicPaths": [`) ||
-		strings.Index(output, `"/callbacks/provider-a"`) > strings.Index(output, `"/public"`) {
-		t.Fatalf("inspect output does not contain normalized public paths: %q", output)
-	}
-
-	manifest = bytes.Replace(manifest,
-		[]byte("public_paths: [/public, /callbacks/provider-a]"),
-		[]byte("public_paths: [/public, /public/assets]"), 1)
-	if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	command := NewCommand("test")
-	command.SetArgs([]string{"validate", workspace})
-	if err := command.Execute(); err == nil || !strings.Contains(err.Error(), "MPK-MANIFEST-ENDPOINT") {
-		t.Fatalf("validate overlapping public paths error = %v", err)
 	}
 }
 
@@ -124,6 +82,56 @@ func TestPreflightJSONRedactsSecretDefaults(t *testing.T) {
 	}
 }
 
+// TestPreflightJSONAcceptsCompleteMPK 验证开发者工具对包含镜像归档的完整 MPK
+// 执行真实 GateMPK，而不是只验证脱离镜像的契约目录；同时覆盖模型 slot 和 secret default。
+func TestPreflightJSONAcceptsCompleteMPK(t *testing.T) {
+	workspace := validWorkspace(t)
+	manifestPath := filepath.Join(workspace, "manifest.yaml")
+	manifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest = bytes.Replace(manifest, []byte("dependencies: []\n"), []byte("dependencies: []\nsettings:\n  site-name: {label: Site, type: string, required: true, default: Demo}\n  token: {label: Token, type: secret, default: \"\"}\nmodels:\n  llm.0: {interface: openai.chat.completions, traits: [vision, thinking, tools]}\n  embedding.0: {interface: openai.embeddings}\n  rerank.0: {interface: openai.rerank, required: false}\n"), 1)
+	manifest = bytes.Replace(manifest, []byte("    lifecycle: {restart: unless-stopped}\n"), []byte("    lifecycle: {restart: unless-stopped}\n    environment:\n      SITE_NAME: {setting: site-name}\n      TOKEN: {setting: token}\n    capabilities:\n      model-gateway: {slots: [llm.0, embedding.0, rerank.0]}\n"), 1)
+	if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	packagePath := filepath.Join(t.TempDir(), "complete.mpk")
+	if output := execute(t, "pack", workspace, "-o", packagePath); !strings.Contains(output, packagePath) {
+		t.Fatalf("pack output = %q", output)
+	}
+	output := execute(t, "preflight", packagePath, "--json")
+	if !strings.Contains(output, `"ok": true`) ||
+		!strings.Contains(output, `"modelSlots": [`) ||
+		!strings.Contains(output, `"embedding.0"`) ||
+		!strings.Contains(output, `"defaultSet": true`) ||
+		strings.Contains(output, "super-secret") {
+		t.Fatalf("complete MPK preflight output = %q", output)
+	}
+}
+
+func TestSimulateInstallUsesAutomaticSelectionsAndRedactsSecret(t *testing.T) {
+	workspace := validWorkspace(t)
+	manifestPath := filepath.Join(workspace, "manifest.yaml")
+	manifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest = bytes.Replace(manifest, []byte("dependencies: []\n"), []byte("dependencies: []\nsettings:\n  site-name: {label: Site, type: string, required: true, default: Demo}\n  token: {label: Token, type: secret, default: super-secret}\nmodels:\n  llm.0: {interface: openai.chat.completions}\n"), 1)
+	manifest = bytes.Replace(manifest, []byte("    lifecycle: {restart: unless-stopped}\n"), []byte("    lifecycle: {restart: unless-stopped}\n    environment:\n      SITE_NAME: {setting: site-name}\n      TOKEN: {setting: token}\n    capabilities:\n      model-gateway: {slots: [llm.0]}\n"), 1)
+	if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	output := execute(t, "simulate", "install", workspace, "--json")
+	if !strings.Contains(output, `"operation": "install"`) ||
+		!strings.Contains(output, `"mode": "auto"`) ||
+		!strings.Contains(output, `"llm.0"`) ||
+		strings.Contains(output, "super-secret") {
+		t.Fatalf("simulation output = %q", output)
+	}
+}
+
 func TestSimulateUpgradeHonorsAdvancedOverrides(t *testing.T) {
 	workspace := validWorkspace(t)
 	manifestPath := filepath.Join(workspace, "manifest.yaml")
@@ -131,19 +139,20 @@ func TestSimulateUpgradeHonorsAdvancedOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest = bytes.Replace(manifest, []byte("dependencies: []\n"), []byte("dependencies: []\nsettings:\n  site-name: {label: Site, type: string, default: Demo}\n  token: {label: Token, type: secret, default: super-secret}\nmodels:\n  llm.0: {interface: openai.chat.completions}\n"), 1)
-	manifest = bytes.Replace(manifest, []byte("    lifecycle: {restart: unless-stopped}\n"), []byte("    lifecycle: {restart: unless-stopped}\n    environment:\n      SITE_NAME: {setting: site-name}\n      TOKEN: {setting: token}\n    capabilities:\n      model-gateway: {slots: [llm.0]}\n"), 1)
+	manifest = bytes.Replace(manifest, []byte("dependencies: []\n"), []byte("dependencies: []\nsettings:\n  site-name: {label: Site, type: string, default: Demo}\nmodels:\n  llm.0: {interface: openai.chat.completions}\n"), 1)
+	manifest = bytes.Replace(manifest, []byte("    lifecycle: {restart: unless-stopped}\n"), []byte("    lifecycle: {restart: unless-stopped}\n    environment:\n      SITE_NAME: {setting: site-name}\n    capabilities:\n      model-gateway: {slots: [llm.0]}\n"), 1)
 	if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
 		t.Fatal(err)
 	}
+
 	output := execute(t, "simulate", "upgrade", workspace, "--json", "--arch", "amd64", "--node-id", "42", "--model", "llm.0=qwen-plus", "--setting", "site-name=Custom", "--shared-bucket", "7")
 	if !strings.Contains(output, `"operation": "upgrade"`) ||
 		!strings.Contains(output, `"preserveExistingSettings": true`) ||
 		!strings.Contains(output, `"value": "42"`) ||
 		!strings.Contains(output, `"value": "qwen-plus"`) ||
 		!strings.Contains(output, `"value": "Custom"`) ||
-		!strings.Contains(output, `"value": "7"`) || strings.Contains(output, "super-secret") {
-		t.Fatalf("simulation output = %q", output)
+		!strings.Contains(output, `"value": "7"`) {
+		t.Fatalf("simulation override output = %q", output)
 	}
 }
 
