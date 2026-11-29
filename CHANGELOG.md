@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15
+
+- 同步公开契约 `metis-sdk-contracts v0.1.11`：manifest 支持应用权限声明 `permissions`（权限点、预置角色、组织目录访问），校验错误返回 `MPK-MANIFEST-PERMISSIONS`。
+
 ## 0.1.14
 
 - 同步公开契约 `metis-sdk-contracts v0.1.10`：manifest Web endpoint 支持 `standalone`。

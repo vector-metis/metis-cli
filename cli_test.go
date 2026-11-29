@@ -170,6 +170,42 @@ func TestValidateReportsStableGateRule(t *testing.T) {
 	}
 }
 
+// TestValidatePermissions 验证应用权限声明（平台 ADR-0094）沿用共享契约规则：合法声明通过，
+// 引用未声明的权限点返回稳定规则编号 MPK-MANIFEST-PERMISSIONS。
+func TestValidatePermissions(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		roles string
+		rule  string
+	}{
+		{name: "valid", roles: "[ticket.view]"},
+		{name: "undeclared permission", roles: "[ticket.delete]", rule: "MPK-MANIFEST-PERMISSIONS"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			workspace := validWorkspace(t)
+			manifestPath := filepath.Join(workspace, "manifest.yaml")
+			manifest, err := os.ReadFile(manifestPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			manifest = append(manifest, []byte("permissions:\n  directory: true\n  items:\n    - {key: ticket.view, name: 查看工单, data_scope: true}\n"+
+				"  roles:\n    - {key: member, name: 成员, permissions: "+test.roles+", grant_on_enable: members}\n")...)
+			if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			command := NewCommand("test")
+			command.SetArgs([]string{"validate", workspace})
+			err = command.Execute()
+			if test.rule == "" && err != nil {
+				t.Fatalf("validate error = %v", err)
+			}
+			if test.rule != "" && (err == nil || !strings.Contains(err.Error(), test.rule)) {
+				t.Fatalf("validate error = %v, want %s", err, test.rule)
+			}
+		})
+	}
+}
+
 func TestValidateAcceptsOverlayDirectoryMount(t *testing.T) {
 	workspace := validWorkspace(t)
 	manifestPath := filepath.Join(workspace, "manifest.yaml")
