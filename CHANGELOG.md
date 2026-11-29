@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14
+
+- 同步公开契约 `metis-sdk-contracts v0.1.10`：manifest Web endpoint 支持 `standalone`。
+
 ## 0.1.13
 
 - 增加 `check-mcp`，校验 MCP 2026-07-28 Streamable HTTP、发现结果和工具 Schema。
