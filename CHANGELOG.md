@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.1.17
+
+- 升级公开契约到 v0.1.14，修复安装计划中新增模型环境变量的解析。
 ## 0.1.16
 
 - 同步公开契约 `metis-sdk-contracts v0.1.13`，在打包、预检和安装模拟中识别 `stt`、`tts`、`image`、`moderation`、`realtime` 插槽。
