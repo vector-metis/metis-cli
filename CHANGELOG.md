@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16
+
+- 同步公开契约 `metis-sdk-contracts v0.1.13`，在打包、预检和安装模拟中识别 `stt`、`tts`、`image`、`moderation`、`realtime` 插槽。
+
 ## 0.1.15
 
 - 同步公开契约 `metis-sdk-contracts v0.1.11`：manifest 支持应用权限声明 `permissions`（权限点、预置角色、组织目录访问），校验错误返回 `MPK-MANIFEST-PERMISSIONS`。

@@ -91,8 +91,8 @@ func TestPreflightJSONAcceptsCompleteMPK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest = bytes.Replace(manifest, []byte("dependencies: []\n"), []byte("dependencies: []\nsettings:\n  site-name: {label: Site, type: string, required: true, default: Demo}\n  token: {label: Token, type: secret, default: \"\"}\nmodels:\n  llm.0: {interface: openai.chat.completions, traits: [vision, thinking, tools]}\n  embedding.0: {interface: openai.embeddings}\n  rerank.0: {interface: openai.rerank, required: false}\n"), 1)
-	manifest = bytes.Replace(manifest, []byte("    lifecycle: {restart: unless-stopped}\n"), []byte("    lifecycle: {restart: unless-stopped}\n    environment:\n      SITE_NAME: {setting: site-name}\n      TOKEN: {setting: token}\n    capabilities:\n      model-gateway: {slots: [llm.0, embedding.0, rerank.0]}\n"), 1)
+	manifest = bytes.Replace(manifest, []byte("dependencies: []\n"), []byte("dependencies: []\nsettings:\n  site-name: {label: Site, type: string, required: true, default: Demo}\n  token: {label: Token, type: secret, default: \"\"}\nmodels:\n  llm.0: {interface: openai.chat.completions, traits: [vision, thinking, tools]}\n  embedding.0: {interface: openai.embeddings}\n  rerank.0: {interface: openai.rerank, required: false}\n  stt.0: {interface: openai.audio.transcriptions, required: false}\n"), 1)
+	manifest = bytes.Replace(manifest, []byte("    lifecycle: {restart: unless-stopped}\n"), []byte("    lifecycle: {restart: unless-stopped}\n    environment:\n      SITE_NAME: {setting: site-name}\n      TOKEN: {setting: token}\n    capabilities:\n      model-gateway: {slots: [llm.0, embedding.0, rerank.0, stt.0]}\n"), 1)
 	if err := os.WriteFile(manifestPath, manifest, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestPreflightJSONAcceptsCompleteMPK(t *testing.T) {
 	output := execute(t, "preflight", packagePath, "--json")
 	if !strings.Contains(output, `"ok": true`) ||
 		!strings.Contains(output, `"modelSlots": [`) ||
-		!strings.Contains(output, `"embedding.0"`) ||
+		!strings.Contains(output, `"embedding.0"`) || !strings.Contains(output, `"stt.0"`) ||
 		!strings.Contains(output, `"defaultSet": true`) ||
 		strings.Contains(output, "super-secret") {
 		t.Fatalf("complete MPK preflight output = %q", output)
